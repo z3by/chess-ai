@@ -4,6 +4,8 @@ import ChessBoard from './components/ChessBoard/ChessBoard';
 import EvalBar from './components/EvalBar/EvalBar';
 import MoveHistory from './components/MoveHistory/MoveHistory';
 import UploadModal from './components/UploadModal/UploadModal';
+import EvalChart from './components/EvalChart/EvalChart';
+import { playSound } from './utils/sounds';
 import './App.css';
 
 // Fallback move thoughts for Gemini simulation
@@ -41,6 +43,10 @@ export default function App() {
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   
   const timerRef = useRef(null);
+  
+  // FEN/PGN Toolbar states
+  const [showToolbar, setShowToolbar] = useState(false);
+  const [inputFen, setInputFen] = useState('');
 
   // Core chess instance for status checks
   const liveGame = useRef(new Chess());
@@ -71,6 +77,37 @@ export default function App() {
       document.body.style.overflow = '';
     };
   }, [isThinking]);
+
+  // Keyboard arrow keys move navigation
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      // Ignore if focus is in a text area or input field (e.g. FEN loading textbox)
+      if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') {
+        return;
+      }
+      
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        if (history.length === 0) return;
+        if (activeMoveIndex === null) {
+          setActiveMoveIndex(history.length - 1);
+        } else if (activeMoveIndex > 0) {
+          setActiveMoveIndex(activeMoveIndex - 1);
+        }
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (history.length === 0 || activeMoveIndex === null) return;
+        if (activeMoveIndex < history.length - 1) {
+          setActiveMoveIndex(activeMoveIndex + 1);
+        } else {
+          setActiveMoveIndex(null); // Return to live game
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [history, activeMoveIndex]);
 
   // Format time (seconds to mm:ss)
   const formatTime = (seconds) => {
@@ -261,6 +298,19 @@ export default function App() {
     return null;
   };
 
+  // Sound playing helper
+  const playChessSound = useCallback((move) => {
+    if (liveGame.current.isGameOver()) {
+      playSound('gameover');
+    } else if (liveGame.current.inCheck()) {
+      playSound('check');
+    } else if (move && (move.captured || move.flags?.includes('c') || move.flags?.includes('e'))) {
+      playSound('capture');
+    } else {
+      playSound('move');
+    }
+  }, []);
+
   // Perform opponent turn (AI / Engine)
   const triggerOpponentMove = useCallback(async (currentFen, currentHistory) => {
     setIsThinking(true);
@@ -290,6 +340,7 @@ export default function App() {
         // Apply to chess
         const moveResult = liveGame.current.move(opponentMoveSan);
         if (moveResult) {
+          playChessSound(moveResult);
           const nextFen = liveGame.current.fen();
           setAiThought(thoughts);
           
@@ -323,6 +374,7 @@ export default function App() {
             
           const moveResult = liveGame.current.move(chosenMove.san);
           if (moveResult) {
+            playChessSound(moveResult);
             const nextFen = liveGame.current.fen();
             const thoughts = FALLBACK_THOUGHTS[Math.floor(Math.random() * FALLBACK_THOUGHTS.length)];
             setAiThought(thoughts);
@@ -358,6 +410,7 @@ export default function App() {
         // Apply engine move
         const moveResult = liveGame.current.move(bestMoveUCI);
         if (moveResult) {
+          playChessSound(moveResult);
           const nextFen = liveGame.current.fen();
           
           // Re-evaluate positions
@@ -384,6 +437,7 @@ export default function App() {
           const chosenMove = moves[Math.floor(Math.random() * moves.length)];
           const moveResult = liveGame.current.move(chosenMove.san);
           if (moveResult) {
+            playChessSound(moveResult);
             const nextFen = liveGame.current.fen();
             const evalResult = await evaluatePosition(nextFen, prevEval, opponentColor === 'w', moveResult.san);
             
@@ -405,7 +459,7 @@ export default function App() {
     }
     
     setIsThinking(false);
-  }, [gameMode, evalScore, evaluatePosition, getSearchDepth]);
+  }, [gameMode, evalScore, evaluatePosition, getSearchDepth, playChessSound]);
 
   // Handle move made by human player
   const handlePlayerMove = useCallback(async (moveResult) => {
@@ -421,6 +475,8 @@ export default function App() {
       promotion: moveResult.promotion || 'q'
     });
     if (!actualMove) return;
+
+    playChessSound(actualMove);
 
     const movingColor = actualMove.color; // 'w' or 'b'
     const prevEval = evalScore;
@@ -454,7 +510,7 @@ export default function App() {
     if (!liveGame.current.isGameOver()) {
       triggerOpponentMove(nextFen, updatedHistory);
     }
-  }, [history, gameMode, evalScore, isTimerRunning, evaluatePosition, triggerOpponentMove]);
+  }, [history, gameMode, evalScore, isTimerRunning, evaluatePosition, triggerOpponentMove, playChessSound]);
 
   // Request engine hint for next best move
   const handleGetHint = async () => {
@@ -535,6 +591,39 @@ export default function App() {
       }
     }
     return boardReconstruction.fen();
+  };
+
+  // Copy current FEN to clipboard
+  const handleCopyFen = () => {
+    navigator.clipboard.writeText(liveGame.current.fen());
+    alert('Current FEN copied to clipboard!');
+  };
+
+  // Copy PGN to clipboard
+  const handleCopyPgn = () => {
+    const temp = new Chess();
+    for (let move of history) {
+      try {
+        temp.move(move.san);
+      } catch (e) {
+        break;
+      }
+    }
+    navigator.clipboard.writeText(temp.pgn());
+    alert('Game PGN copied to clipboard!');
+  };
+
+  // Load custom FEN position
+  const handleLoadFen = () => {
+    if (!inputFen.trim()) return;
+    try {
+      const testChess = new Chess(inputFen.trim());
+      handleResetGame(inputFen.trim());
+      setInputFen('');
+      setShowToolbar(false);
+    } catch (e) {
+      alert('Invalid FEN string. Please verify and try again.');
+    }
   };
 
   // Load imported board FEN
@@ -762,7 +851,54 @@ export default function App() {
                 🏳️ Resign
               </button>
             </div>
+
+            {/* Share & Load Position Toolbar */}
+            <div className="share-import-toolbar">
+              <div className="toolbar-toggle-header" onClick={() => setShowToolbar(!showToolbar)}>
+                <span>🔗 Share & Load Position</span>
+                <span>{showToolbar ? '▲' : '▼'}</span>
+              </div>
+              {showToolbar && (
+                <div className="toolbar-content">
+                  <div className="share-row">
+                    <button 
+                      className="toolbar-btn" 
+                      onClick={handleCopyFen}
+                      title="Copy FEN to clipboard"
+                    >
+                      📋 Copy FEN
+                    </button>
+                    <button 
+                      className="toolbar-btn" 
+                      onClick={handleCopyPgn}
+                      title="Copy PGN to clipboard"
+                      disabled={history.length === 0}
+                    >
+                      📋 Copy PGN
+                    </button>
+                  </div>
+                  <div className="import-row">
+                    <input 
+                      type="text" 
+                      placeholder="Paste FEN here..." 
+                      value={inputFen} 
+                      onChange={(e) => setInputFen(e.target.value)}
+                      className="fen-input"
+                    />
+                    <button 
+                      className="toolbar-btn primary" 
+                      onClick={handleLoadFen}
+                    >
+                      Load
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </section>
+
+          {/* Advantage progression curve chart */}
+          <EvalChart history={history} activeMoveIndex={activeMoveIndex} />
 
           {/* Moves History & Thought Log */}
           <MoveHistory

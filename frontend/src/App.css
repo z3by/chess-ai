@@ -92,8 +92,8 @@ body {
 /* Dashboard Workspace Grid */
 .dashboard-grid {
   display: grid;
-  grid-template-columns: minmax(auto, 1fr) min-content 1.2fr;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 24px;
   align-items: stretch;
   flex: 1;
 }
@@ -466,3 +466,102 @@ body {
     min-height: 0;
   }
 }
+
+/* Share & Load Position Toolbar */
+.share-import-toolbar {
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.toolbar-toggle-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 4px 0;
+  transition: color 0.2s ease;
+}
+
+.toolbar-toggle-header:hover {
+  color: #fff;
+}
+
+.toolbar-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: slide-down 0.2s ease-out;
+}
+
+@keyframes slide-down {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.share-row {
+  display: flex;
+  gap: 8px;
+}
+
+.import-row {
+  display: flex;
+  gap: 8px;
+}
+
+.toolbar-btn {
+  flex: 1;
+  background: rgba(15, 23, 42, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.toolbar-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.toolbar-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.toolbar-btn.primary {
+  flex-shrink: 0;
+  background: var(--accent-purple);
+  border-color: var(--accent-purple);
+  font-weight: 600;
+  min-width: 60px;
+}
+
+.toolbar-btn.primary:hover {
+  opacity: 0.9;
+}
+
+.fen-input {
+  flex: 1;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  color: #fff;
+  font-size: 12px;
+  padding: 8px 12px;
+  outline: none;
+  transition: border-color 0.2s ease;
+}
+
+.fen-input:focus {
+  border-color: var(--accent-cyan);
+}
+

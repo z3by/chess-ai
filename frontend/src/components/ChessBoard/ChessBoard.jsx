@@ -67,6 +67,7 @@ export default function ChessBoard({
   const [activeTheme, setActiveTheme] = useState('glass');
   const [selectedSquare, setSelectedSquare] = useState(null);
   const [optionSquares, setOptionSquares] = useState({});
+  const [pendingPromotion, setPendingPromotion] = useState(null); // { from, to, color }
 
   // Construct game instance for move checking
   const game = useMemo(() => new Chess(fen), [fen]);
@@ -107,8 +108,8 @@ export default function ChessBoard({
   const onSquareClick = (squareData) => {
     const square = typeof squareData === 'object' ? squareData.square : squareData;
     console.log("onSquareClick triggered for:", square);
-    // If it's AI turn, block interactions
-    if (isThinking) return;
+    // If it's AI turn or pending promotion, block interactions
+    if (isThinking || pendingPromotion) return;
 
     // Sandbox lets everyone move. Otherwise, restrict based on orientation
     if (gameMode !== 'sandbox') {
@@ -144,18 +145,34 @@ export default function ChessBoard({
     }
   };
 
-  const makeMove = (sourceSquare, targetSquare) => {
+  const makeMove = (sourceSquare, targetSquare, promotionPiece = null) => {
     try {
+      // Check if this move is a pawn promotion and no promotion piece is selected yet
+      if (!promotionPiece) {
+        const moves = game.moves({ square: sourceSquare, verbose: true });
+        const promoMove = moves.find(m => m.to === targetSquare && m.flags.includes('p'));
+        
+        if (promoMove) {
+          setPendingPromotion({
+            from: sourceSquare,
+            to: targetSquare,
+            color: game.turn() // 'w' or 'b'
+          });
+          return false;
+        }
+      }
+
       const move = game.move({
         from: sourceSquare,
         to: targetSquare,
-        promotion: 'q' // Default to queen for simplicity
+        promotion: promotionPiece || 'q'
       });
 
       if (move) {
         onMove(move);
         setSelectedSquare(null);
         setOptionSquares({});
+        setPendingPromotion(null);
         return true;
       }
     } catch (e) {
@@ -166,7 +183,7 @@ export default function ChessBoard({
   };
 
   const onPieceDrop = (sourceSquare, targetSquare) => {
-    if (isThinking) return false;
+    if (isThinking || pendingPromotion) return false;
     
     // Validate turn in non-sandbox mode
     if (gameMode !== 'sandbox') {
@@ -269,6 +286,38 @@ export default function ChessBoard({
             allowDragging: !isThinking
           }}
         />
+
+        {pendingPromotion && (
+          <div className="promotion-overlay">
+            <div className="promotion-modal">
+              <h4>Promote Pawn</h4>
+              <div className="promotion-buttons">
+                {['q', 'r', 'b', 'n'].map((pieceType) => {
+                  const pieceSymbols = {
+                    w: { q: '♕', r: '♖', b: '♗', n: '♘' },
+                    b: { q: '♛', r: '♜', b: '♝', n: '♞' }
+                  };
+                  const symbol = pieceSymbols[pendingPromotion.color][pieceType];
+                  return (
+                    <button 
+                      key={pieceType} 
+                      className="promotion-piece-btn"
+                      onClick={() => makeMove(pendingPromotion.from, pendingPromotion.to, pieceType)}
+                    >
+                      {symbol}
+                    </button>
+                  );
+                })}
+              </div>
+              <button 
+                className="cancel-promo-btn"
+                onClick={() => setPendingPromotion(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
