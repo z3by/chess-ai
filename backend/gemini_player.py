@@ -28,9 +28,9 @@ class GeminiPlayer:
             genai.configure(api_key=self.api_key)
         self.model_name = "gemini-3.5-flash"
 
-    def get_move(self, fen: str, history: list, max_retries: int = 3) -> dict:
+    def get_move(self, fen: str, history: list, max_retries: int = 3, personality: str = "balanced") -> dict:
         """
-        Gets a legal move from Gemini API for the given board state (FEN) and move history.
+        Gets a legal move from Gemini API for the given board state (FEN), move history, and AI personality.
         Uses python-chess to validate legality and performs retries if the move is illegal.
         """
         if not self.api_key:
@@ -47,9 +47,36 @@ class GeminiPlayer:
             raise ValueError("No legal moves available. The game is already over.")
 
         history_str = ", ".join(history) if history else "None"
+
+        # Personalities prompt modifiers
+        personality_prompts = {
+            "balanced": (
+                "You are a professional AI chess player. Play a balanced, standard, and logically sound game."
+            ),
+            "aggressive": (
+                "You are a highly aggressive, tactical AI chess player. Play aggressively, look for direct attacks, "
+                "prefer active attacking lines, and look for opportunities to create sharp tactical complications or kingside threats."
+            ),
+            "defensive": (
+                "You are a rock-solid, defensive, and positional AI chess player. Focus on solid pawn structures, "
+                "piece safety, defensive shapes, minimizing structural weaknesses, and play a secure, positional game."
+            ),
+            "chaos": (
+                "You are an unpredictable, creative, and highly chaotic AI chess player. Play creative, unconventional, "
+                "and tricky moves to confuse your opponent, preferring lines that lead to chaotic and double-edged positions."
+            ),
+            "coach": (
+                "You are an educational AI chess coach playing a friendly game with a student. Play standard logical chess, "
+                "but make sure your 'thought_process' is written in a helpful, coaching, and encouraging tone, explaining the "
+                "tactical or positional idea behind your move so the student can learn."
+            )
+        }
+
+        personality_instruction = personality_prompts.get(personality.lower(), personality_prompts["balanced"])
         
         prompt = (
-            f"You are an AI chess player. The game state is as follows:\n"
+            f"System Directive: {personality_instruction}\n\n"
+            f"Current game state:\n"
             f"Current FEN: {fen}\n"
             f"Move History: {history_str}\n"
             f"Whose turn: {'White' if board.turn == chess.WHITE else 'Black'}\n\n"

@@ -5,6 +5,7 @@ import EvalBar from './components/EvalBar/EvalBar';
 import MoveHistory from './components/MoveHistory/MoveHistory';
 import UploadModal from './components/UploadModal/UploadModal';
 import EvalChart from './components/EvalChart/EvalChart';
+import GameReview from './components/GameReview/GameReview';
 import { playSound } from './utils/sounds';
 import './App.css';
 
@@ -35,6 +36,11 @@ export default function App() {
   
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [isBackendOnline, setIsBackendOnline] = useState(null);
+  
+  // V2 Upgrades: Sound mute, AI playstyle personality, and post-game tabs
+  const [isMuted, setIsMuted] = useState(false);
+  const [aiPersonality, setAiPersonality] = useState('balanced'); // balanced | aggressive | defensive | chaos | coach
+  const [sidebarTab, setSidebarTab] = useState('moves'); // moves | review
   
   // Time controls
   const [timeControl, setTimeControl] = useState(600); // Default: 10 mins (600s)
@@ -108,6 +114,14 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [history, activeMoveIndex]);
+
+  // Auto-switch to review tab when game is over
+  useEffect(() => {
+    const game = liveGame.current;
+    if (game.isGameOver() || whiteTime === 0 || blackTime === 0) {
+      setSidebarTab('review');
+    }
+  }, [fen, whiteTime, blackTime]);
 
   // Format time (seconds to mm:ss)
   const formatTime = (seconds) => {
@@ -262,6 +276,7 @@ export default function App() {
     setIsThinking(false);
     setHintMove(null);
     setAiThought(null);
+    setSidebarTab('moves');
     
     // Reset clocks
     setWhiteTime(timeControl);
@@ -300,6 +315,7 @@ export default function App() {
 
   // Sound playing helper
   const playChessSound = useCallback((move) => {
+    if (isMuted) return;
     if (liveGame.current.isGameOver()) {
       playSound('gameover');
     } else if (liveGame.current.inCheck()) {
@@ -309,7 +325,7 @@ export default function App() {
     } else {
       playSound('move');
     }
-  }, []);
+  }, [isMuted]);
 
   // Perform opponent turn (AI / Engine)
   const triggerOpponentMove = useCallback(async (currentFen, currentHistory) => {
@@ -327,7 +343,8 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             fen: currentFen,
-            history: currentHistory.map(m => m.san)
+            history: currentHistory.map(m => m.san),
+            personality: aiPersonality
           })
         });
 
@@ -459,7 +476,7 @@ export default function App() {
     }
     
     setIsThinking(false);
-  }, [gameMode, evalScore, evaluatePosition, getSearchDepth, playChessSound]);
+  }, [gameMode, evalScore, evaluatePosition, getSearchDepth, playChessSound, aiPersonality]);
 
   // Handle move made by human player
   const handlePlayerMove = useCallback(async (moveResult) => {
@@ -657,9 +674,18 @@ export default function App() {
           <h1>♟️ AI Chess Studio</h1>
           <p>Play Gemini LLM, analyze with Stockfish, or scan boards via CV</p>
         </div>
-        <div className="status-badge" title={isBackendOnline ? "Connected to backend APIs" : "Backend offline - running in fallback mode"}>
-          <span className={`status-dot ${isBackendOnline ? 'online' : 'offline'}`} />
-          <span>{isBackendOnline ? 'APIs Active' : 'APIs Simulated'}</span>
+        <div className="header-controls">
+          <button 
+            className={`mute-btn ${isMuted ? 'muted' : ''}`}
+            onClick={() => setIsMuted(!isMuted)}
+            title={isMuted ? "Unmute Sound" : "Mute Sound"}
+          >
+            {isMuted ? '🔇' : '🔊'}
+          </button>
+          <div className="status-badge" title={isBackendOnline ? "Connected to backend APIs" : "Backend offline - running in fallback mode"}>
+            <span className={`status-dot ${isBackendOnline ? 'online' : 'offline'}`} />
+            <span>{isBackendOnline ? 'APIs Active' : 'APIs Simulated'}</span>
+          </div>
         </div>
       </header>
 
@@ -785,6 +811,23 @@ export default function App() {
                 </div>
               )}
 
+              {gameMode === 'llm' && (
+                <div className="settings-group">
+                  <label>AI Personality / Playstyle:</label>
+                  <select 
+                    className="personality-select"
+                    value={aiPersonality}
+                    onChange={(e) => setAiPersonality(e.target.value)}
+                  >
+                    <option value="balanced">⚖️ Balanced</option>
+                    <option value="aggressive">⚔️ Aggressive</option>
+                    <option value="defensive">🛡️ Defensive</option>
+                    <option value="chaos">🌀 Chaos</option>
+                    <option value="coach">🎓 Coach (Explains moves)</option>
+                  </select>
+                </div>
+              )}
+
               {gameMode !== 'sandbox' && (
                 <div className="settings-group">
                   <label>Clocks / Time Control:</label>
@@ -900,13 +943,33 @@ export default function App() {
           {/* Advantage progression curve chart */}
           <EvalChart history={history} activeMoveIndex={activeMoveIndex} />
 
-          {/* Moves History & Thought Log */}
-          <MoveHistory
-            history={history}
-            activeMoveIndex={activeMoveIndex}
-            onSelectMove={handleSelectMove}
-            aiThought={aiThought}
-          />
+          {/* Sidebar Tab Switches */}
+          <div className="sidebar-tabs-container">
+            <button 
+              className={`sidebar-tab-btn ${sidebarTab === 'moves' ? 'active' : ''}`}
+              onClick={() => setSidebarTab('moves')}
+            >
+              📋 Moves
+            </button>
+            <button 
+              className={`sidebar-tab-btn ${sidebarTab === 'review' ? 'active' : ''}`}
+              onClick={() => setSidebarTab('review')}
+            >
+              📊 Game Review
+            </button>
+          </div>
+
+          {/* Moves History or Game Review */}
+          {sidebarTab === 'moves' ? (
+            <MoveHistory
+              history={history}
+              activeMoveIndex={activeMoveIndex}
+              onSelectMove={handleSelectMove}
+              aiThought={aiThought}
+            />
+          ) : (
+            <GameReview history={history} />
+          )}
         </div>
       </main>
 

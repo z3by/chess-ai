@@ -39,6 +39,7 @@ class LLMMoveRequest(BaseModel):
     fen: str
     history: Optional[List[str]] = []
     max_retries: Optional[int] = 3
+    personality: Optional[str] = "balanced"
 
 @app.get("/api/game/evaluate")
 def evaluate_game(
@@ -78,7 +79,7 @@ def get_llm_move(req: LLMMoveRequest):
     Validates move legality using python-chess and retries up to max_retries if illegal.
     """
     try:
-        res = gemini_player.get_move(req.fen, req.history, max_retries=req.max_retries)
+        res = gemini_player.get_move(req.fen, req.history, max_retries=req.max_retries, personality=req.personality)
         return res
     except Exception as e:
         logger.error(f"Error in /api/game/move/llm: {e}")
