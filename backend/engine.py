@@ -29,7 +29,12 @@ class StockfishEngine:
         if os.path.exists(brew_intel):
             return brew_intel
         
-        # 4. Check project directory
+        # 4. Check standard Linux path (Debian/Ubuntu)
+        linux_default = "/usr/games/stockfish"
+        if os.path.exists(linux_default):
+            return linux_default
+            
+        # 5. Check project directory
         project_local = os.path.join(os.path.dirname(__file__), "stockfish")
         if os.path.exists(project_local):
             return project_local
